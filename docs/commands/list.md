@@ -63,6 +63,10 @@ cache file: `progressing` while `create` runs, `running` once it finished,
 failure cases the cache file stays; `holodeck delete <id>` tears down what is
 left and removes it.
 
+With no environments, the table output and `--ids-only` print
+`No instances found`, while `-o json` prints `{"instances": []}` and
+`-o yaml` prints `instances: []`, so scripts can parse the empty result.
+
 ## Common Errors & Logs
 
 - `No instances found` — No environments are currently managed by Holodeck.
