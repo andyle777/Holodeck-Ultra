@@ -137,9 +137,23 @@ func (m *command) run(_ context.Context, _ *cli.Command) error {
 		return fmt.Errorf("failed to list instances: %w", err)
 	}
 
+	// Build the formatter before the empty check, so an invalid -o value
+	// is an error even when there is nothing to list.
+	formatter, err := output.NewFormatter(m.outputFormat)
+	if err != nil {
+		return fmt.Errorf("invalid output format %q, must be one of: %s", m.outputFormat, strings.Join(output.ValidFormats(), ", "))
+	}
+
 	if len(instList) == 0 {
-		m.log.Info("No instances found")
-		return nil
+		// The table and --ids-only keep the "No instances found" message;
+		// json and yaml print the empty document instead, so that
+		// `holodeck list -o json | jq .` sees an empty list rather than
+		// no output at all (NVIDIA/holodeck#953).
+		if m.idsOnly || m.outputFormat == "" || m.outputFormat == string(output.FormatTable) {
+			m.log.Info("No instances found")
+			return nil
+		}
+		return formatter.Print(&InstanceList{Instances: make([]InstanceOutput, 0)})
 	}
 
 	// If ids-only mode is enabled, only print instance IDs
@@ -202,12 +216,6 @@ func (m *command) run(_ context.Context, _ *cli.Command) error {
 			CreatedAt:   instance.CreatedAt,
 			Cluster:     clusterInfo,
 		})
-	}
-
-	// Create formatter and output
-	formatter, err := output.NewFormatter(m.outputFormat)
-	if err != nil {
-		return fmt.Errorf("invalid output format %q, must be one of: %s", m.outputFormat, strings.Join(output.ValidFormats(), ", "))
 	}
 
 	return formatter.Print(outputData)

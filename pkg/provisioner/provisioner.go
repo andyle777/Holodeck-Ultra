@@ -517,6 +517,14 @@ func (p *Provisioner) createKubeAdmConfig(env v1alpha1.Environment) error {
 	}
 	_ = session.Close()
 
+	// The local copy has been uploaded; remove it. Left in place, one
+	// kubeadm-config-<env>.yaml per environment accumulates in the
+	// instance cache directory, where ListInstances parses every file as
+	// an Environment before skipping it (NVIDIA/holodeck#953).
+	if err := os.Remove(localFilePath); err != nil {
+		p.log.Warning("Failed to remove local kubeadm config %s: %v", localFilePath, err)
+	}
+
 	return nil
 }
 

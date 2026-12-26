@@ -589,3 +589,56 @@ func TestRecursiveCopyRefusesAbsoluteLinks(t *testing.T) {
 		assert.Equal(t, map[string]string{"file.txt": "link:" + filepath.Join(dst, "kept.txt"), "kept.txt": "kept"}, treeContents(t, dst))
 	})
 }
+
+// TestSingleFileCopyRoundTrip checks the single-file paths the recursive
+// tests do not reach: copyFileToRemote and copyFileFromRemote, and the
+// copyToRemote / copyFromRemote dispatchers under a plain (non-recursive)
+// command on a file path. The payload is 1 MiB + 12345 deterministic bytes,
+// so a copy that silently truncates or corrupts changes its size or bytes
+// and fails the exact comparisons.
+func TestSingleFileCopyRoundTrip(t *testing.T) {
+	t.Parallel()
+	payload := make([]byte, 1<<20+12345)
+	for i := range payload {
+		payload[i] = byte(i * 31 % 251)
+	}
+	plain := command{log: logger.NewLogger()}
+
+	base := t.TempDir()
+	localSrc := filepath.Join(base, "src.bin")
+	require.NoError(t, os.WriteFile(localSrc, payload, 0o600))
+	remote := filepath.Join(base, "remote")
+	require.NoError(t, os.MkdirAll(remote, 0o750))
+	client := fsPeer(t, remote)
+
+	assertRemote := func(name string) {
+		t.Helper()
+		got, err := os.ReadFile(filepath.Join(remote, name)) //nolint:gosec // test fixture path
+		require.NoError(t, err)
+		require.Len(t, got, len(payload), "remote file %s size", name)
+		require.True(t, bytes.Equal(payload, got), "remote file %s bytes differ", name)
+	}
+	assertLocal := func(p string) {
+		t.Helper()
+		info, err := os.Stat(p)
+		require.NoError(t, err)
+		require.Equal(t, int64(len(payload)), info.Size(), "local file %s size", p)
+		got, err := os.ReadFile(p) //nolint:gosec // test fixture path
+		require.NoError(t, err)
+		require.True(t, bytes.Equal(payload, got), "local file %s bytes differ", p)
+	}
+
+	require.NoError(t, plain.copyFileToRemote(client, localSrc, "uploaded.bin"))
+	assertRemote("uploaded.bin")
+
+	require.NoError(t, plain.copyToRemote(client, localSrc, "dispatched.bin"))
+	assertRemote("dispatched.bin")
+
+	back := filepath.Join(base, "back.bin")
+	require.NoError(t, plain.copyFileFromRemote(client, "uploaded.bin", back))
+	assertLocal(back)
+
+	backDispatched := filepath.Join(base, "back-dispatched.bin")
+	require.NoError(t, plain.copyFromRemote(client, "dispatched.bin", backDispatched))
+	assertLocal(backDispatched)
+}

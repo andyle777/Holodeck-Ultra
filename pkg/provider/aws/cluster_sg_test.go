@@ -49,6 +49,10 @@ func newTestProvider(client internalaws.EC2Client) *Provider {
 		Environment: &env,
 		log:         mockLogger(),
 		sleep:       noopSleep,
+		// The security group functions look up the caller's public IP;
+		// inject a fixed resolver so the tests never call the real
+		// IP-echo services (NVIDIA/holodeck#958).
+		callerCIDR: func() (string, error) { return testCallerCIDR, nil },
 		Tags: []types.Tag{
 			{Key: aws.String("Name"), Value: aws.String("test-cluster")},
 		},

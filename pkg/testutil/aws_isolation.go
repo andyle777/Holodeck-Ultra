@@ -54,14 +54,15 @@ func proxyEnv() []string { return []string{"HTTPS_PROXY", "HTTP_PROXY", "https_p
 // IPLookupHosts, in both spellings.
 func noProxyEnv() []string { return []string{"NO_PROXY", "no_proxy"} }
 
-// IPLookupHosts lists the public-IP lookup hosts of
-// pkg/utils.DefaultIPServices. RunAWSIsolated sets NO_PROXY to exactly these,
-// so tests that call utils.GetIPAddress keep working; none is an AWS host,
-// and NO_PROXY matches by host suffix, so no AWS host can match. A test in
-// pkg/utils keeps the two lists equal (testutil cannot import pkg/utils,
-// whose own tests import testutil).
+// IPLookupHosts lists the hosts exempted from the closed proxy through
+// NO_PROXY. It is empty: no test may call the public-IP lookup services of
+// pkg/utils.DefaultIPServices any more. Code that needs the caller's IP in
+// a test takes an injected resolver instead (the AWS provider's
+// callerCIDR, NVIDIA/holodeck#958), so the IP-echo hosts no longer need an
+// exemption. The function stays so the NO_PROXY value has one source, and
+// a test in pkg/utils pins that the exemption stays empty.
 func IPLookupHosts() []string {
-	return []string{"api.ipify.org", "ifconfig.me", "icanhazip.com", "ident.me"}
+	return nil
 }
 
 func noProxyValue() string { return strings.Join(IPLookupHosts(), ",") }

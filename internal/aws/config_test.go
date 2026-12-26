@@ -22,11 +22,16 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -679,4 +684,90 @@ func TestLoadConfigReadsCallTimeHome(t *testing.T) {
 			assert.Equal(t, tc.wantSources, creds.ProviderSources())
 		})
 	}
+}
+
+// TestLoadConfigSSOProviderUsesCredentialsFileCABundle is the acceptance
+// test for NVIDIA/holodeck#955: a ca_bundle that appears only in the
+// credentials file must reach the SSO provider's own GetRoleCredentials
+// call, not just the outer config. The SSO endpoint is a local TLS server
+// whose certificate is signed only by that ca_bundle CA, so Retrieve can
+// succeed only if the provider was built with the full load's HTTP client.
+func TestLoadConfigSSOProviderUsesCredentialsFileCABundle(t *testing.T) {
+	home := isolateAWSEnv(t)
+	require.NoError(t, os.Unsetenv("AWS_CONFIG_FILE"))
+	require.NoError(t, os.Unsetenv("AWS_SHARED_CREDENTIALS_FILE"))
+
+	// Test CA.
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "holodeck-955-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	require.NoError(t, err)
+	caCert, err := x509.ParseCertificate(caDER)
+	require.NoError(t, err)
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	caPath := filepath.Join(home, "ca-955.pem")
+	writeFile(t, caPath, string(caPEM))
+
+	// Server certificate for 127.0.0.1, signed by the test CA.
+	srvKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	srvTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: "localhost"},
+		DNSNames:     []string{"localhost"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	srvDER, err := x509.CreateCertificate(rand.Reader, srvTmpl, caCert, &srvKey.PublicKey, caKey)
+	require.NoError(t, err)
+	srvKeyDER, err := x509.MarshalECPrivateKey(srvKey)
+	require.NoError(t, err)
+	srvCert, err := tls.X509KeyPair(
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srvDER}),
+		pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: srvKeyDER}),
+	)
+	require.NoError(t, err)
+
+	expiryMillis := time.Now().Add(24 * time.Hour).UnixMilli()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+		fmt.Fprintf(w, `{"roleCredentials":{"accessKeyId":"AKIAHOLODECKSSO","secretAccessKey":"sso-secret","sessionToken":"sso-token","expiration":%d}}`, expiryMillis) //nolint:errcheck // test server
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{srvCert}, MinVersion: tls.VersionTLS12}
+	srv.StartTLS()
+	defer srv.Close()
+	t.Setenv("AWS_ENDPOINT_URL_SSO", srv.URL)
+
+	writeFile(t, filepath.Join(home, ".aws", "config"), legacySSOConfig)
+	writeFile(t, filepath.Join(home, ".aws", "credentials"),
+		"[default]\n"+staticKeys+"ca_bundle = "+caPath+"\n")
+
+	// Plant an unexpired cached SSO token (legacy cache key: the start URL).
+	expiresAt := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	writeFile(t, cachePath(home, testStartURL),
+		`{"accessToken":"fake-access-token","expiresAt":"`+expiresAt+`"}`)
+
+	r := loadConfig(t)
+	require.NoError(t, r.err)
+	assert.True(t, aws.IsCredentialsProvider(r.cfg.Credentials, (*ssocreds.Provider)(nil)),
+		"the SSO provider must be used")
+	assert.Equal(t, 1, strings.Count(r.stderr, preferSSOWarning("default")), "stderr=%q", r.stderr)
+
+	creds, err := r.cfg.Credentials.Retrieve(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "AKIAHOLODECKSSO", creds.AccessKeyID)
+	assert.Equal(t, "sso-secret", creds.SecretAccessKey)
+	assert.Equal(t, "sso-token", creds.SessionToken)
 }

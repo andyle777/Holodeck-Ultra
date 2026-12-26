@@ -32,24 +32,25 @@ func TestMain(m *testing.M) { os.Exit(testutil.RunAWSIsolated(m)) }
 // TestAWSIsolation fails unless the AWS isolation from TestMain is in effect.
 func TestAWSIsolation(t *testing.T) { testutil.RequireAWSIsolation(t) }
 
-// TestIPLookupHostsMatchDefaultIPServices keeps testutil's NO_PROXY
-// exemption equal to the hosts GetIPAddress actually calls.
-func TestIPLookupHostsMatchDefaultIPServices(t *testing.T) {
-	var hosts []string
+// TestIPLookupHostsExemptionStaysEmpty pins that testutil's NO_PROXY
+// exemption no longer covers the hosts GetIPAddress calls: tests inject a
+// caller-IP resolver instead of reaching the real IP-echo services
+// (NVIDIA/holodeck#958). If a host is ever added back to the exemption,
+// this test fails and names it.
+func TestIPLookupHostsExemptionStaysEmpty(t *testing.T) {
+	exempt := testutil.IPLookupHosts()
 	for _, s := range DefaultIPServices() {
 		u, err := url.Parse(s.URL)
 		if err != nil {
 			t.Fatalf("parse %q: %v", s.URL, err)
 		}
-		hosts = append(hosts, u.Hostname())
-	}
-	got, want := testutil.IPLookupHosts(), hosts
-	if len(got) != len(want) {
-		t.Fatalf("testutil.IPLookupHosts() = %v, DefaultIPServices hosts = %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("testutil.IPLookupHosts() = %v, DefaultIPServices hosts = %v", got, want)
+		for _, h := range exempt {
+			if h == u.Hostname() {
+				t.Fatalf("testutil.IPLookupHosts() exempts IP lookup host %q", h)
+			}
 		}
+	}
+	if len(exempt) != 0 {
+		t.Fatalf("testutil.IPLookupHosts() = %v, want no exemptions", exempt)
 	}
 }

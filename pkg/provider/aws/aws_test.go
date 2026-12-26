@@ -1123,7 +1123,8 @@ spec:
 				var err error
 				provider, err = aws.New(log, env, tmpFile,
 					aws.WithEC2Client(fake.EC2), aws.WithSTSClient(fake.STS),
-					aws.WithSleep(func(time.Duration) {}))
+					aws.WithSleep(func(time.Duration) {}),
+					aws.WithCallerCIDR(func() (string, error) { return "198.51.100.7/32", nil }))
 				Expect(err).NotTo(HaveOccurred())
 
 				err = provider.Create()
@@ -1160,7 +1161,8 @@ spec:
 				var err error
 				provider, err = aws.New(log, env, tmpFile,
 					aws.WithEC2Client(fake.EC2), aws.WithSTSClient(fake.STS),
-					aws.WithSleep(func(time.Duration) {}))
+					aws.WithSleep(func(time.Duration) {}),
+					aws.WithCallerCIDR(func() (string, error) { return "198.51.100.7/32", nil }))
 				Expect(err).NotTo(HaveOccurred())
 
 				err = provider.Create()

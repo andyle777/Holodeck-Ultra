@@ -186,6 +186,11 @@ var _ = DescribeTable("AWS Environment E2E",
 		filePath:    filepath.Join(packagePath, "data", "test_aws.yml"),
 		description: "Tests basic AWS environment setup with default configuration",
 	}, Label("real-aws", "default")),
+	Entry("ARM64 AWS Test", testConfig{
+		name:        "ARM64 AWS Test",
+		filePath:    filepath.Join(packagePath, "data", "test_aws_arm64.yml"),
+		description: "Tests AWS environment with ARM64 (Graviton + GPU) g5g.xlarge instance in us-east-1",
+	}, Label("real-aws", "arm64")),
 	Entry("Legacy Kubernetes Test", testConfig{
 		name:        "Legacy Kubernetes Test",
 		filePath:    filepath.Join(packagePath, "data", "test_aws_legacy.yml"),

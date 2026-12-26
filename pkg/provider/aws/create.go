@@ -149,6 +149,16 @@ func (p *Provider) Create() error {
 		return fmt.Errorf("error creating route table: %w", err)
 	}
 	cleanupStack = append(cleanupStack, func() error {
+		// Delete the subnet before the route table: the route table is
+		// associated with the subnet, and AWS refuses to delete a route
+		// table that still has an association (DependencyViolation), which
+		// then blocks the VPC delete as well and leaks both. Deleting the
+		// subnet removes the association implicitly, the order
+		// deleteVPCResources uses for the same pair; the subnet's own
+		// cleanup entry below then finds nothing left to delete.
+		if err := p.deleteSubnet(&AWS{Subnetid: cache.Subnetid}); err != nil {
+			return err
+		}
 		cleanupCache := &AWS{
 			RouteTable: cache.RouteTable,
 			Vpcid:      cache.Vpcid,

@@ -62,7 +62,12 @@ const preferSSOWarning = "AWS profile %q has SSO configured and static keys in t
 //
 // Only the credentials change. Every other setting (region, use_fips_endpoint,
 // ca_bundle, max_attempts, ...) comes from the full default load of both
-// files, and an error from that load is returned as is.
+// files, and an error from that load is returned as is. The SSO reload
+// also carries the full load's HTTP client, retryer and FIPS setting, so
+// the SSO provider's own portal/token calls use them too: the SDK builds
+// the provider's internal SSO/OIDC clients from the reload's config, so a
+// ca_bundle, use_fips_endpoint or retry setting found only in the
+// credentials file would otherwise never reach those calls.
 //
 // The warning is written once per process to the logger's Out writer
 // (os.Stderr by default), never to stdout, which carries machine-readable
@@ -102,10 +107,28 @@ func LoadConfig(ctx context.Context, log *logger.FunLogger, region string) (aws.
 		return cfg, nil
 	}
 
-	ssoCfg, err := config.LoadDefaultConfig(ctx, config.WithRegion(region),
+	// Carry the full load's resolved transport into the reload: the SDK
+	// builds the SSO provider's internal SSO/OIDC clients from the reload's
+	// config, so settings that appear only in the credentials file (which
+	// this reload does not read) must be passed explicitly, or the
+	// provider's own calls would miss them. cfg.HTTPClient carries the
+	// resolved custom CA bundle (materialised by resolveCustomCABundle),
+	// cfg.Retryer carries max_attempts etc., and merged.UseFIPSEndpoint is
+	// safe when Unset (its getter reports not-found).
+	reloadOpts := []func(*config.LoadOptions) error{
+		config.WithRegion(region),
 		config.WithSharedConfigFiles([]string{configFile}),
 		// An empty, non-nil list reads no credentials file at all.
-		config.WithSharedCredentialsFiles([]string{}))
+		config.WithSharedCredentialsFiles([]string{}),
+		config.WithUseFIPSEndpoint(merged.UseFIPSEndpoint),
+	}
+	if cfg.HTTPClient != nil {
+		reloadOpts = append(reloadOpts, config.WithHTTPClient(cfg.HTTPClient))
+	}
+	if cfg.Retryer != nil {
+		reloadOpts = append(reloadOpts, config.WithRetryer(cfg.Retryer))
+	}
+	ssoCfg, err := config.LoadDefaultConfig(ctx, reloadOpts...)
 	if err != nil {
 		return cfg, nil
 	}

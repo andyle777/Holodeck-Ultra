@@ -56,7 +56,7 @@ func fakeIsolation(t *testing.T) string {
 		t.Setenv(k, "http://127.0.0.1:9")
 	}
 	for _, k := range []string{"NO_PROXY", "no_proxy"} {
-		t.Setenv(k, "api.ipify.org,ifconfig.me,icanhazip.com,ident.me")
+		t.Setenv(k, "") // no exemptions: the IP-echo hosts are not exempt (NVIDIA/holodeck#958)
 	}
 	for _, k := range testutil.AWSCredentialEnv() {
 		t.Setenv(k, "")
@@ -122,7 +122,7 @@ func TestAWSIsolationProblems(t *testing.T) {
 			`AWS_EC2_METADATA_DISABLED is not "true"`,
 			`AWS_ENDPOINT_URL is not "http://127.0.0.1:9"`,
 			`HTTPS_PROXY is not "http://127.0.0.1:9"`,
-			`NO_PROXY is not "api.ipify.org,ifconfig.me,icanhazip.com,ident.me"`,
+			`NO_PROXY is not ""`,
 		}
 		assert.Equal(t, append(want, defaultPathProblems()...), testutil.AWSIsolationProblems())
 	})
@@ -130,11 +130,10 @@ func TestAWSIsolationProblems(t *testing.T) {
 	t.Run("a parent shell's lowercase proxy settings are reported", func(t *testing.T) {
 		fakeIsolation(t)
 		t.Setenv("https_proxy", "http://proxy.corp.example:3128")
-		t.Setenv("no_proxy", "")
-		require.NoError(t, os.Unsetenv("no_proxy"))
+		t.Setenv("no_proxy", "localhost")
 		assert.Equal(t, append([]string{
 			`https_proxy is not "http://127.0.0.1:9"`,
-			`no_proxy is not "api.ipify.org,ifconfig.me,icanhazip.com,ident.me"`,
+			`no_proxy is not ""`,
 		}, defaultPathProblems()...), testutil.AWSIsolationProblems())
 	})
 
@@ -161,9 +160,10 @@ func TestIsolatedProxy(t *testing.T) {
 		{"https://oidc.us-east-1.amazonaws.com/token", "http://127.0.0.1:9"},
 		{"https://ec2.us-west-2.amazonaws.com/", "http://127.0.0.1:9"},
 		{"http://169.254.169.254/latest/api/token", "http://127.0.0.1:9"},
-		// The public-IP lookups some tests make stay direct.
-		{"https://api.ipify.org?format=text", ""},
-		{"https://ident.me", ""},
+		// The public-IP lookup hosts are not exempt any more: tests
+		// inject a caller-IP resolver instead (NVIDIA/holodeck#958).
+		{"https://api.ipify.org?format=text", "http://127.0.0.1:9"},
+		{"https://ident.me", "http://127.0.0.1:9"},
 		{"http://127.0.0.1:8080/", ""},
 		{"http://localhost:8080/", ""},
 		{"http://[::1]:8080/", ""},

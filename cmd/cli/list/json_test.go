@@ -179,3 +179,46 @@ func TestListJSONRows(t *testing.T) {
 		             "readyNodes": 4, "controlPlaneEndpoint": "10.0.0.10", "haEnabled": true}}
 	]`, string(rows))
 }
+
+// TestListEmptyCacheFormats is the regression test for NVIDIA/holodeck#953:
+// with no instances, `list -o json` and `list -o yaml` must print the empty
+// document instead of nothing, so `holodeck list -o json | jq .` works. The
+// table format and --ids-only keep the "No instances found" message.
+func TestListEmptyCacheFormats(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) (string, error) {
+		app := &cli.Command{Commands: []*cli.Command{list.NewCommand(logger.NewLogger())}}
+		var err error
+		stdout := captureStdout(func() {
+			err = app.Run(context.Background(),
+				append([]string{"holodeck", "list", "--cachepath", dir}, args...))
+		})
+		return stdout, err
+	}
+
+	stdout, err := run("-o", "json")
+	require.NoError(t, err)
+	require.NotEmpty(t, stdout, "list -o json printed nothing for an empty cache")
+	var doc struct {
+		Instances []any `json:"instances"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &doc),
+		"list -o json output is not a JSON document: %q", stdout)
+	require.NotNil(t, doc.Instances, "instances must be an empty array, not null")
+	require.Empty(t, doc.Instances)
+
+	stdout, err = run("-o", "yaml")
+	require.NoError(t, err)
+	require.Equal(t, "instances: []\n", stdout)
+
+	stdout, err = run("-o", "table")
+	require.NoError(t, err)
+	require.NotContains(t, stdout, "instances")
+
+	stdout, err = run("--ids-only")
+	require.NoError(t, err)
+	require.Empty(t, stdout)
+
+	_, err = run("-o", "bogus")
+	require.Error(t, err, "an invalid format must be an error even with an empty cache")
+}

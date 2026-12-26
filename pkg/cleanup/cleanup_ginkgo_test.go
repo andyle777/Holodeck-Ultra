@@ -33,12 +33,13 @@ import (
 	"github.com/NVIDIA/holodeck/pkg/testutil/mocks"
 )
 
-// emptyEKSFakes returns opts plus the EKS, IAM and Classic ELB clients of a
-// new, empty awsfake, so a cleaner built from them finds no EKS cluster in a
-// VPC and makes no EKS, IAM or Classic ELB call outside the process.
+// emptyEKSFakes returns opts plus the EKS, IAM, Classic ELB and ELBv2
+// clients of a new, empty awsfake, so a cleaner built from them finds no
+// EKS cluster in a VPC and makes no EKS, IAM, Classic ELB or ELBv2 call
+// outside the process.
 func emptyEKSFakes(opts ...CleanerOption) []CleanerOption {
 	f := awsfake.New()
-	return append(opts, WithEKSClient(f.EKS), WithIAMClient(f.IAM), WithELBClient(f.ELB))
+	return append(opts, WithEKSClient(f.EKS), WithIAMClient(f.IAM), WithELBClient(f.ELB), WithELBv2Client(f.ELBv2))
 }
 
 var _ = Describe("Cleanup Package", func() {

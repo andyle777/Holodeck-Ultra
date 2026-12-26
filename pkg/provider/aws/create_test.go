@@ -171,6 +171,9 @@ func createTestProvider(client internalaws.EC2Client) *Provider {
 		ec2:   client,
 		log:   mockLogger(),
 		sleep: noopSleep,
+		// Inject a fixed caller-IP resolver so tests never call the real
+		// IP-echo services (NVIDIA/holodeck#958).
+		callerCIDR: func() (string, error) { return testCallerCIDR, nil },
 		Environment: &v1alpha1.Environment{
 			ObjectMeta: metav1.ObjectMeta{
 				Name: "test-env",
@@ -512,7 +515,6 @@ func TestCreateRouteTable_CreateRouteError(t *testing.T) {
 }
 
 func TestCreateSecurityGroup_Success(t *testing.T) {
-	t.Skip("Skipping: requires network access for GetIPAddress()")
 	f := awsfake.New()
 	provider := createTestProvider(f.EC2)
 	cache := &AWS{
@@ -555,7 +557,6 @@ func TestCreateSecurityGroup_Success(t *testing.T) {
 }
 
 func TestCreateSecurityGroup_CreateError(t *testing.T) {
-	t.Skip("Skipping: requires network access for GetIPAddress()")
 	expectedErr := errors.New("security group creation failed")
 	f := awsfake.New()
 	f.Store.FailNext("CreateSecurityGroup", expectedErr)
@@ -575,7 +576,6 @@ func TestCreateSecurityGroup_CreateError(t *testing.T) {
 }
 
 func TestCreateSecurityGroup_AuthorizeError(t *testing.T) {
-	t.Skip("Skipping: requires network access for GetIPAddress()")
 	expectedErr := errors.New("authorize security group failed")
 	f := awsfake.New()
 	f.Store.FailNext("AuthorizeSecurityGroupIngress", expectedErr)
@@ -737,6 +737,38 @@ func TestCreate_PlacesSubnetInZoneOfferingInstanceType(t *testing.T) {
 	subnetZones := requestedSubnetZones(f)
 	if len(subnetZones) != 1 || subnetZones[0] != "us-west-2b" {
 		t.Errorf("Expected one subnet in us-west-2b, got zones %q", subnetZones)
+	}
+}
+
+// TestCreate_RollbackDeletesVPCWhenCreateFailsAfterRouteTable is the
+// regression test for the leaked-VPC rollback: when Create fails after the
+// route table is associated with the subnet, the rollback must still remove
+// every resource it created. Deleting the route table first fails with
+// DependencyViolation for as long as the subnet association exists, and the
+// VPC delete then fails the same way, so the subnet must go first (the order
+// deleteVPCResources uses for the same pair).
+func TestCreate_RollbackDeletesVPCWhenCreateFailsAfterRouteTable(t *testing.T) {
+	f := awsfake.New()
+	// StrictDependencies makes the fake refuse DeleteRouteTable while the
+	// subnet association exists, as the real API does; without it the fake
+	// lets the route table go and the leak this test guards cannot occur.
+	f.Store.StrictDependencies()
+	f.Store.FailNext("CreateSecurityGroup", errors.New("stop after route table"))
+	provider := newSingleNodeProvider(t, f, v1alpha1.Instance{Type: "t3.medium", Region: "us-west-2"})
+
+	err := provider.Create()
+	if err == nil || !contains(err.Error(), "error creating security group") {
+		t.Fatalf("Expected Create() to fail at the security group, got: %v", err)
+	}
+
+	if !f.Store.Empty() {
+		t.Errorf("Rollback left resources behind: %v", f.Store.ResourceCounts())
+	}
+	if len(f.Store.Vpcs) != 0 {
+		t.Errorf("Rollback leaked the VPC: %d VPCs remain", len(f.Store.Vpcs))
+	}
+	if len(f.Store.RouteTables) != 0 {
+		t.Errorf("Rollback leaked the route table: %d remain", len(f.Store.RouteTables))
 	}
 }
 
