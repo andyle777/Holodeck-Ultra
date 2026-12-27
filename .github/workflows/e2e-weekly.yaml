@@ -93,7 +93,7 @@ jobs:
         case "${{ matrix.label }}" in
           rpm-*) EXTRA_ARGS="$EXTRA_ARGS --timeout=90m" ;;
         esac
-        make -f tests/Makefile test GINKGO_ARGS="--label-filter='${{ matrix.label }}' $EXTRA_ARGS"
+        make -f tests/Makefile test GINKGO_ARGS="--label-filter='${{ matrix.label }}' --fail-on-empty $EXTRA_ARGS"
 
     - name: Archive Ginkgo logs
       if: always()
@@ -142,7 +142,7 @@ jobs:
         echo "${{ secrets.AWS_SSH_KEY }}" > "$e2e_ssh_key"
         chmod 600 "$e2e_ssh_key"
         export E2E_SSH_KEY="$e2e_ssh_key"
-        make -f tests/Makefile test GINKGO_ARGS="--label-filter='$LABEL_FILTER' --json-report ginkgo.json --timeout=90m"
+        make -f tests/Makefile test GINKGO_ARGS="--label-filter='$LABEL_FILTER' --fail-on-empty --json-report ginkgo.json --timeout=90m"
 
     - name: Archive Ginkgo logs
       if: always()
@@ -187,7 +187,7 @@ jobs:
         echo "${{ secrets.AWS_SSH_KEY }}" > "$e2e_ssh_key"
         chmod 600 "$e2e_ssh_key"
         export E2E_SSH_KEY="$e2e_ssh_key"
-        make -f tests/Makefile test GINKGO_ARGS="--label-filter='arm64'"
+        make -f tests/Makefile test GINKGO_ARGS="--label-filter='arm64' --fail-on-empty"
 
   integration-test:
     runs-on: linux-amd64-cpu4
