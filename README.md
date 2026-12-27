@@ -1,3 +1,41 @@
+# Holodeck-Ultra
+
+> **Fork notice:** Holodeck-Ultra is a fork of
+> [NVIDIA/holodeck](https://github.com/NVIDIA/holodeck) (upstream head
+> `0bd96f6cce7be12931ceaa4d7ad572ce472da524`, v0.9.0), maintained by
+> Andy Le. All upstream code is NVIDIA's work and remains credited to
+> its original authors; the upstream licence (Apache License 2.0, see
+> [LICENSE](LICENSE)) is unchanged and applies in full. This fork adds
+> no new licence terms and removes no attribution.
+>
+> **What this fork changes vs upstream** (each item fixes the upstream
+> issue of the same number):
+>
+> - **#952** — AWS create rollback now deletes the subnet before its
+>   route table, so a failed create no longer leaks the VPC.
+> - **#953** — `holodeck list -o json` / `-o yaml` print the empty
+>   document (`{"instances": []}`) instead of nothing when no instances
+>   exist; an invalid `-o` value is an error even on an empty cache;
+>   the local `kubeadm-config-<env>.yaml` is removed after upload.
+> - **#955** — the SSO credentials provider now honours the credentials
+>   file's `ca_bundle`, FIPS endpoint and retry settings.
+> - **#958** — security-group tests inject fixed caller-IP resolvers
+>   instead of calling real IP-echo services.
+> - **#957** — cleaner tests inject the fake ELBv2 client instead of
+>   building a real one.
+> - **#956** — single-file sftp upload/download paths now have
+>   round-trip test coverage.
+> - **#954** — the weekly E2E suite gains an arm64-labelled spec
+>   (`tests/data/test_aws_arm64.yml`); the matching `--fail-on-empty`
+>   workflow change is held in the fork's patch set pending workflow
+>   push permission.
+> - **#959** — already satisfied upstream: the tree carries
+>   `golang.org/x/net` v0.64.0 (≥ the requested v0.62.0).
+>
+> Everything below this notice is the upstream README, unmodified.
+
+---
+
 # Holodeck
 
 [![Latest Release](https://img.shields.io/github/v/release/NVIDIA/holodeck?label=latest%20release)](https://github.com/NVIDIA/holodeck/releases/latest)
