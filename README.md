@@ -1,5 +1,7 @@
 # Holodeck-Ultra
 
+**Maintenance baseline (28 Dec 2026):** `0653a3d4` documents the landed `--fail-on-empty` E2E guard (`ac253827`). The inherited AWS-dependent E2E checks are not evidence of a fresh deployment in this fork; no unverified AWS resources or test credentials are required by this documentation update.
+
 > **Fork notice:** Holodeck-Ultra is a fork of
 > [NVIDIA/holodeck](https://github.com/NVIDIA/holodeck) (upstream head
 > `0bd96f6cce7be12931ceaa4d7ad572ce472da524`, v0.9.0), maintained by
