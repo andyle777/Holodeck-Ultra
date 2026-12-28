@@ -26,9 +26,9 @@
 > - **#956** — single-file sftp upload/download paths now have
 >   round-trip test coverage.
 > - **#954** — the weekly E2E suite gains an arm64-labelled spec
->   (`tests/data/test_aws_arm64.yml`); the matching `--fail-on-empty`
->   workflow change is held in the fork's patch set pending workflow
->   push permission.
+>   (`tests/data/test_aws_arm64.yml`), and `--fail-on-empty` is set on
+>   all weekly AWS test invocations so an empty suite fails loudly
+>   instead of reporting success.
 > - **#959** — already satisfied upstream: the tree carries
 >   `golang.org/x/net` v0.64.0 (≥ the requested v0.62.0).
 >
