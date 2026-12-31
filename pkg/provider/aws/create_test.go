@@ -696,7 +696,7 @@ func newSingleNodeProvider(t *testing.T, f *awsfake.Fake, instance v1alpha1.Inst
 			},
 		},
 		Tags: []types.Tag{
-			{Key: aws.String("Name"), Value: aws.String("test")},
+			{Key: aws.String("Name"), Value: aws.String("test-env")},
 		},
 	}
 }
